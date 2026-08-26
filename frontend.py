@@ -1,0 +1,26 @@
+"""Hosting for the built frontend application."""
+
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+WEB_DIST_DIR = Path(__file__).parent / "web" / "dist"
+
+
+def mount_web_dist(application: FastAPI) -> None:
+    """Mount the built Vite application after API routes when it is available."""
+    if WEB_DIST_DIR.is_dir():
+        @application.get("/", include_in_schema=False)
+        async def serve_web_app() -> FileResponse:
+            """Serve the Vite entrypoint without replacing AgentOS's root route."""
+            return FileResponse(WEB_DIST_DIR / "index.html")
+
+        web_route = application.routes.pop()
+        first_agent_os_route = next(
+            (index for index, route in enumerate(application.routes) if getattr(route, "path", None) is None),
+            len(application.routes),
+        )
+        application.routes.insert(first_agent_os_route, web_route)
+        application.mount("/", StaticFiles(directory=WEB_DIST_DIR, html=True), name="web")
