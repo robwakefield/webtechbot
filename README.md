@@ -7,9 +7,18 @@ Agent sessions and memory are persisted in `data/agent.db`.
 
 ```sh
 cp .env.example .env
-# Set OPENROUTER_API_KEY in .env
+# Set OPENROUTER_API_KEY, BROWSERBASE_API_KEY, and BROWSERBASE_PROJECT_ID in .env.
+# Get Browserbase credentials from https://www.browserbase.com/dashboard
 uv sync
+# If Playwright needs browser binaries on this host:
+uv run playwright install chromium
 ```
+
+`BROWSERBASE_BASE_URL` is optional and only needed for a custom Browserbase API
+endpoint. Browser screenshots are saved under the server-owned `data/screenshots`
+directory, outside `web/dist`, and are exposed only at
+`/screenshots/<filename>.png`. After a successful screenshot, the agent responds
+with one Markdown image using that same-origin public URL.
 
 ## Development
 
@@ -40,8 +49,11 @@ cd .. && uv sync --frozen
 uv run uvicorn main:app --host 0.0.0.0 --port "${PORT:-7777}"
 ```
 
-Set `OPENROUTER_API_KEY` before starting the service. `AGENT_MODEL` defaults to
-`openai/gpt-5.4-mini` and may be set to another OpenRouter model ID.
+Set `OPENROUTER_API_KEY`, `BROWSERBASE_API_KEY`, and `BROWSERBASE_PROJECT_ID`
+before starting the service. Get the Browserbase API key and project ID from
+https://www.browserbase.com/dashboard. `BROWSERBASE_BASE_URL` is optional for custom
+Browserbase API endpoints. `AGENT_MODEL` defaults to `openai/gpt-5.4-mini` and
+may be set to another OpenRouter model ID.
 
 For a separately deployed frontend and backend, set `VITE_AGUI_URL` at frontend
 build time and set backend `CORS_ORIGINS` to the frontend's exact origin (or

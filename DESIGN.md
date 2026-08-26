@@ -44,7 +44,7 @@ The background uses a very faint 24px square ruling rather than a gradient. Surf
 
 ### Header
 
-The wordmark, live AG-UI status, and new-conversation action are always visible. The exact endpoint and full thread are available as the status title, while the visible protocol copy stays secondary.
+The wordmark, live AG-UI status, and new-conversation action are always visible. The abbreviated thread sits below the chat title; the exact endpoint and full thread remain available as the status title. After the agent returns a screenshot, a compact passive preview occupies the right side of the title area.
 
 ### Empty state
 
@@ -52,7 +52,7 @@ The empty state asks one direct question and explains retained context in one se
 
 ### Messages
 
-Messages are differentiated through labels and structure rather than speech bubbles. User text has a firm black left rule. Agent text uses the orange register label and supports safe CommonMark, links, quotations, lists, and code blocks. Raw HTML is skipped.
+Messages are differentiated through labels and structure rather than speech bubbles. User text has a firm black left rule. Agent text uses the orange register label and supports safe CommonMark, links, quotations, lists, code blocks, and passive inline screenshots. Screenshot embeds are limited to same-origin `/screenshots/<safe filename>.png` paths and retain useful alt text. Raw HTML is skipped and remote images are not loaded.
 
 ### Composer
 
@@ -73,6 +73,7 @@ One short upward reveal introduces the empty state and each message. The only re
 - All actions are native buttons; the brand skip link targets the main region.
 - Orange 3px focus rings are visible on keyboard focus.
 - The transcript is a polite live region and marks itself busy during a run.
+- Screenshot previews are passive images with descriptive alternatives.
 - Text and essential status colors meet readable contrast against their surfaces.
 - Raw HTML from agent markdown is never rendered; external links open with `rel="noreferrer"`.
 
@@ -83,3 +84,4 @@ One short upward reveal introduces the empty state and each message. The only re
 - One `HttpAgent` instance is retained for each conversation. New conversation creates both a new thread ID and a new agent, then clears the local transcript.
 - User messages are passed through `addMessage` before awaiting `runAgent`.
 - `TEXT_MESSAGE_CONTENT` deltas are accumulated by message ID. Final messages already seen through streaming are filtered out, avoiding duplicate partial/final output. A non-streamed final assistant message remains as a fallback.
+- The newest complete safe screenshot reference is derived from assistant messages as they stream and is cleared with the local transcript on a new conversation.

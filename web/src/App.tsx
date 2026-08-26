@@ -4,6 +4,7 @@ import {
   type KeyboardEvent,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -11,6 +12,8 @@ import Markdown from "react-markdown";
 
 const ENDPOINT = import.meta.env.VITE_AGUI_URL?.trim() || "/agui";
 const THREAD_KEY = "register.threadId";
+const SAFE_SCREENSHOT_URL =
+  /^\/screenshots\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.png$/i;
 
 type DisplayMessage = {
   id: string;
@@ -19,6 +22,11 @@ type DisplayMessage = {
 };
 
 type ConnectionState = "idle" | "ready" | "running" | "error";
+
+type Screenshot = {
+  src: string;
+  alt: string;
+};
 
 /** Returns a stable conversation identifier, creating one on first use. */
 function loadThreadId(): string {
@@ -36,6 +44,27 @@ function errorMessage(error: unknown): string {
   return "The agent did not return a response.";
 }
 
+/** Finds the last complete, safe screenshot reference in assistant Markdown. */
+function findNewestScreenshot(messages: DisplayMessage[]): Screenshot | null {
+  let newest: Screenshot | null = null;
+  const imagePattern =
+    /!\[([^\]\n]*)\]\(\s*(\/screenshots\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.png)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^\)\n]*\)))?\s*\)/gi;
+
+  for (const message of messages) {
+    if (message.role !== "assistant") continue;
+    for (const match of message.content.matchAll(imagePattern)) {
+      if (SAFE_SCREENSHOT_URL.test(match[2])) {
+        newest = {
+          src: match[2],
+          alt: match[1].trim() || "Agent screenshot",
+        };
+      }
+    }
+  }
+
+  return newest;
+}
+
 /** Renders safe CommonMark without enabling raw HTML. */
 function MessageContent({ content }: { content: string }) {
   return (
@@ -47,6 +76,22 @@ function MessageContent({ content }: { content: string }) {
             {children}
           </a>
         ),
+        img: ({ src, alt }) => {
+          const safeSrc = typeof src === "string" && SAFE_SCREENSHOT_URL.test(src)
+            ? src
+            : null;
+          const label = alt?.trim() || "Agent screenshot";
+
+          if (!safeSrc) {
+            return <span className="blocked-image">Image unavailable · {label}</span>;
+          }
+
+          return (
+            <span className="message-screenshot">
+              <img src={safeSrc} alt={label} loading="lazy" />
+            </span>
+          );
+        },
       }}
     >
       {content}
@@ -66,6 +111,7 @@ export default function App() {
   const agentRef = useRef(initialAgent);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
+  const newestScreenshot = useMemo(() => findNewestScreenshot(messages), [messages]);
 
   useEffect(() => {
     textareaRef.current?.focus();
@@ -223,13 +269,21 @@ export default function App() {
 
         <section className="chat" aria-labelledby="chat-title">
           <div className="chat-heading">
-            <div>
+            <div className="chat-heading__copy">
               <p className="eyebrow">Public agent · active thread</p>
               <h1 id="chat-title">Ask the agent</h1>
+              <p className="thread-label" aria-label={`Current thread ${threadId}`}>
+                THREAD / {threadId.slice(0, 8).toUpperCase()}
+              </p>
             </div>
-            <p className="thread-label" aria-label={`Current thread ${threadId}`}>
-              THREAD / {threadId.slice(0, 8).toUpperCase()}
-            </p>
+            {newestScreenshot ? (
+              <figure className="heading-screenshot">
+                <img
+                  src={newestScreenshot.src}
+                  alt={`Latest screenshot: ${newestScreenshot.alt}`}
+                />
+              </figure>
+            ) : null}
           </div>
 
           <div className="transcript" ref={transcriptRef} aria-live="polite" aria-busy={running}>

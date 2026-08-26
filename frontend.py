@@ -7,10 +7,18 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 WEB_DIST_DIR = Path(__file__).parent / "web" / "dist"
+SCREENSHOT_DIR = Path(__file__).resolve().parent / "data" / "screenshots"
 
 
 def mount_web_dist(application: FastAPI) -> None:
     """Mount the built Vite application after API routes when it is available."""
+    SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
+    application.mount(
+        "/screenshots",
+        StaticFiles(directory=SCREENSHOT_DIR),
+        name="screenshots",
+    )
+
     if WEB_DIST_DIR.is_dir():
         @application.get("/", include_in_schema=False)
         async def serve_web_app() -> FileResponse:
