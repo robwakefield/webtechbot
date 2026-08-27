@@ -13,6 +13,8 @@ from agno.os import AgentOS
 from agno.os.interfaces.agui import AGUI
 from agno.tools.browserbase import BrowserbaseTools
 
+from analysis_workflow import BrowserbaseSessionConfig, create_url_technology_analysis_workflow
+
 DEFAULT_CORS_ORIGIN = "http://localhost:5173"
 DEFAULT_MODEL = "openai/gpt-5.4-mini"
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -110,10 +112,11 @@ def create_agent_os() -> AgentOS:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
     db = SqliteDb(db_file=str(DATA_DIR / "agent.db"))
+    model_id = os.getenv("AGENT_MODEL", DEFAULT_MODEL)
 
     agent = Agent(
         name="webtechbot",
-        model=OpenRouter(id=os.getenv("AGENT_MODEL", DEFAULT_MODEL), api_key=api_key),
+        model=OpenRouter(id=model_id, api_key=api_key),
         db=db,
         tools=[
             SafeBrowserbaseTools(
@@ -137,11 +140,22 @@ def create_agent_os() -> AgentOS:
             "/screenshots/<filename> in the final response. Never expose the local path.",
         ],
     )
+    technology_workflow = create_url_technology_analysis_workflow(
+        db=db,
+        model=OpenRouter(id=model_id, api_key=api_key),
+        browserbase=BrowserbaseSessionConfig(
+            api_key=browserbase_api_key,
+            project_id=browserbase_project_id,
+            base_url=os.getenv("BROWSERBASE_BASE_URL", "").strip() or None,
+        ),
+        cache_dir=str(DATA_DIR / "enthec-rules"),
+    )
 
     return AgentOS(
         id="webtechbot",
         db=db,
         agents=[agent],
+        workflows=[technology_workflow],
         interfaces=[AGUI(agent=agent)],
         cors_allowed_origins=cors_origins(os.getenv("CORS_ORIGINS", DEFAULT_CORS_ORIGIN)),
     )

@@ -55,21 +55,28 @@ def observe_html(source: str, *, url: str = "") -> ObservationContext:
 
 
 async def observe_page(
-    page: Any, rules: Mapping[str, TechnologyRule] | Sequence[TechnologyRule] = ()
+    page: Any,
+    rules: Mapping[str, TechnologyRule] | Sequence[TechnologyRule] = (),
+    *,
+    response: Any = None,
 ) -> ObservationContext:
-    """Collect noninteractive observations from a duck-typed Playwright-compatible page."""
+    """Collect observations, including headers from an optional navigation response."""
     normalized_rules = coerce_rules(rules)
     selectors = _requested_keys(normalized_rules, "dom")
     js_keys = _requested_keys(normalized_rules, "js")
     css_selectors = _requested_keys(normalized_rules, "css")
+    probe_paths = [path for path in _requested_keys(normalized_rules, "probe") if _safe_probe_path(path)]
+    needs_robots = any(rule.patterns.get("robots") for rule in normalized_rules.values())
     results = await asyncio.gather(
-        _page_content(page), _page_url(page), _page_headers_and_certificate(page), _page_cookies(page),
+        _page_content(page), _page_url(page), _page_headers_and_certificate(page, response), _page_cookies(page),
         _page_resources(page), _evaluate(page, _dom_script(selectors)) if selectors else _empty_async(),
         _evaluate(page, _js_script(js_keys)) if js_keys else _empty_async(),
         _evaluate(page, _css_script(css_selectors)) if css_selectors else _empty_async(),
+        _evaluate(page, _auxiliary_fetch_script(probe_paths, needs_robots))
+        if probe_paths or needs_robots else _empty_async(),
         return_exceptions=True,
     )
-    content, url, header_data, cookies, resources, dom, js, css = (
+    content, url, header_data, cookies, resources, dom, js, css, auxiliary = (
         "" if isinstance(value, Exception) else value for value in results
     )
     headers, cert_issuer = header_data if isinstance(header_data, tuple) else ({}, "")
@@ -83,15 +90,23 @@ async def observe_page(
         observation.js.update(dict(js))
     if isinstance(css, Mapping):
         observation.css.update(dict(css))
+    if isinstance(auxiliary, Mapping):
+        observation.robots = str(auxiliary.get("robots") or "")
+        probes = auxiliary.get("probe")
+        if isinstance(probes, Mapping):
+            observation.probe.update(_string_mapping(probes))
     observation.cert_issuer = str(cert_issuer or "")
     return observation
 
 
 async def observe_playwright_page(
-    page: Any, rules: Mapping[str, TechnologyRule] | Sequence[TechnologyRule] = ()
+    page: Any,
+    rules: Mapping[str, TechnologyRule] | Sequence[TechnologyRule] = (),
+    *,
+    response: Any = None,
 ) -> ObservationContext:
     """Alias for :func:`observe_page` for callers naming the page implementation."""
-    return await observe_page(page, rules)
+    return await observe_page(page, rules, response=response)
 
 
 class _SourceParser(HTMLParser):
@@ -188,9 +203,10 @@ async def _page_url(page: Any) -> str:
     return str(await _attribute_value(page, "url") or "")
 
 
-async def _page_headers_and_certificate(page: Any) -> tuple[dict[str, str], str]:
-    """Read response headers and certificate issuer when a compatible response is available."""
-    response = await _attribute_value(page, "response")
+async def _page_headers_and_certificate(page: Any, response: Any = None) -> tuple[dict[str, str], str]:
+    """Read navigation headers and certificate details, falling back for duck-typed callers."""
+    if response is None:
+        response = await _attribute_value(page, "response")
     if response is None:
         return {}, ""
     headers = await _attribute_value(response, "all_headers")
@@ -256,6 +272,27 @@ def _css_script(selectors: list[str]) -> str:
         "const node = document.querySelector(selector); if (!node) return [selector, {exists:false}]; const style = getComputedStyle(node); "
         "return [selector, {exists:true, style:Array.from(style).map(name => name + ':' + style.getPropertyValue(name)).join(';')}]; "
         "})); } /* matcher:css */"
+    )
+
+
+def _safe_probe_path(path: str) -> bool:
+    """Allow only same-origin absolute paths from the trusted detector corpus."""
+    return path.startswith("/") and not path.startswith("//")
+
+
+def _auxiliary_fetch_script(probe_paths: list[str], needs_robots: bool) -> str:
+    """Build bounded same-origin fetches for robots.txt and detector-defined probe paths."""
+    return (
+        "async () => { const probes = " + json.dumps(probe_paths) + "; const needsRobots = "
+        + json.dumps(needs_robots) + "; const fetchText = async path => { try { "
+        "const url = new URL(path, location.origin); if (url.origin !== location.origin) return null; "
+        "const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 5000); "
+        "try { const response = await fetch(url, {credentials:'include', redirect:'follow', signal:controller.signal}); "
+        "return (await response.text()).slice(0, 262144); } finally { clearTimeout(timer); } "
+        "} catch { return null; } }; const paths = [...new Set([...(needsRobots ? ['/robots.txt'] : []), ...probes])]; "
+        "const values = Object.fromEntries(await Promise.all(paths.map(async path => [path, await fetchText(path)]))); "
+        "return {robots: needsRobots ? values['/robots.txt'] : '', probe:Object.fromEntries(probes"
+        ".filter(path => values[path] !== null).map(path => [path, values[path]]))}; } /* matcher:auxiliary */"
     )
 
 

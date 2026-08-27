@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import Markdown from "react-markdown";
+import AnalyzePage from "./AnalyzePage";
 
 const ENDPOINT = import.meta.env.VITE_AGUI_URL?.trim() || "/agui";
 const THREAD_KEY = "register.threadId";
@@ -100,7 +101,7 @@ function MessageContent({ content }: { content: string }) {
 }
 
 /** Runs one persistent AG-UI conversation and presents its streamed transcript. */
-export default function App() {
+function ChatPage() {
   const [threadId, setThreadId] = useState(loadThreadId);
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -230,6 +231,11 @@ export default function App() {
           </span>
           <span>REGISTER</span>
         </a>
+
+        <nav className="page-nav" aria-label="Primary navigation">
+          <a href="/" aria-current="page">Chat</a>
+          <a href="/analyze">Analyze</a>
+        </nav>
 
         <div className="topbar-actions">
           <div
@@ -366,4 +372,10 @@ export default function App() {
       </footer>
     </div>
   );
+}
+
+/** Selects the dedicated page without adding a client-side router dependency. */
+export default function App() {
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  return path === "/analyze" ? <AnalyzePage /> : <ChatPage />;
 }

@@ -38,6 +38,18 @@ npm run dev
 Vite proxies same-origin `/agui` requests to the backend at `http://localhost:7777`,
 including streamed responses.
 
+## URL technology-analysis API
+
+The backend also exposes the standalone workflow at
+`POST /workflows/url-technology-analysis/runs`. Submit form fields with
+`message` set to JSON containing one credential-free public absolute HTTP(S) URL and
+`stream=true`, for example `message={"url":"https://example.com"}`. The SSE
+stream includes standard Agno workflow and step events for opening, extraction,
+Browserbase teardown, matching, and reporting; its `WorkflowCompleted` content is
+`{"summary": "...", "findings": [{"technology", "reasoning", "confidence", "evidence"}]}`.
+Each run uses a new Browserbase session with a 60-second page-load timeout and
+caches Enthec rules in the backend-owned `data/enthec-rules/` directory.
+
 ## Production
 
 Build the frontend first, then run the backend without reload. When `web/dist`

@@ -25,10 +25,18 @@ def mount_web_dist(application: FastAPI) -> None:
             """Serve the Vite entrypoint without replacing AgentOS's root route."""
             return FileResponse(WEB_DIST_DIR / "index.html")
 
-        web_route = application.routes.pop()
+        @application.get("/analyze", include_in_schema=False)
+        @application.get("/analyze/", include_in_schema=False)
+        async def serve_analysis_app() -> FileResponse:
+            """Serve the dedicated analysis entrypoint without a redirect loop."""
+            entrypoint = WEB_DIST_DIR / "analyze" / "index.html"
+            return FileResponse(entrypoint if entrypoint.is_file() else WEB_DIST_DIR / "index.html")
+
+        web_routes = application.routes[-3:]
+        del application.routes[-3:]
         first_agent_os_route = next(
             (index for index, route in enumerate(application.routes) if getattr(route, "path", None) is None),
             len(application.routes),
         )
-        application.routes.insert(first_agent_os_route, web_route)
+        application.routes[first_agent_os_route:first_agent_os_route] = web_routes
         application.mount("/", StaticFiles(directory=WEB_DIST_DIR, html=True), name="web")
